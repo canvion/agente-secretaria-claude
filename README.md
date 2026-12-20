@@ -1,15 +1,19 @@
 # Agente de secretaría de FP
 
+[![CI](https://github.com/canvion/agente-secretaria-claude/actions/workflows/ci.yml/badge.svg)](https://github.com/canvion/agente-secretaria-claude/actions/workflows/ci.yml)
+
 *A small agent built on the Claude API (TypeScript SDK, tool runner) that triages emails sent to a vocational school's admin office: it identifies the sender, checks the procedure's rules, files the request after a human approves it, and drafts a reply.*
 
-Lee un correo de la bandeja de secretaría y hace lo que haría una persona de secretaría:
+Las secretarías de los centros de FP reciben cada día correos con el mismo patrón: *quién soy, qué quiero, qué adjunto*. Responderlos exige mirar la ficha del alumno, la normativa del trámite y el plazo. Este agente hace esa primera pasada y deja el trabajo listo para que una persona lo revise.
 
-1. Identifica al alumno (`buscar_alumno`).
+Para cada correo:
+
+1. Identifica a quien escribe (`buscar_alumno`).
 2. Consulta la normativa del trámite: documentos, plazo y tasa (`consultar_tramite`).
 3. Comprueba si falta algo o si está fuera de plazo.
-4. Registra la solicitud, **solo con la aprobación de una persona** (`registrar_solicitud`).
-5. Si no puede resolverlo (datos personales, dudas), lo deriva (`derivar_a_persona`).
-6. Deja un borrador de respuesta para revisar: no envía nada (`guardar_borrador_respuesta`).
+4. Registra la solicitud, **solo si una persona lo aprueba** (`registrar_solicitud`).
+5. Deriva lo que no puede resolver: datos personales, casos dudosos (`derivar_a_persona`).
+6. Deja un borrador de respuesta. No envía nada (`guardar_borrador_respuesta`).
 
 ## Cómo funciona
 
@@ -20,12 +24,24 @@ correo ──► Claude (claude-opus-5-5) ──► ¿quiere usar una herramient
 ```
 
 - **El bucle** lo lleva el *tool runner* del SDK (`client.beta.messages.toolRunner`): llama al modelo, ejecuta las herramientas que pide y le devuelve los resultados hasta que termina.
-- **Las herramientas** son funciones normales de TypeScript con un esquema Zod (`src/herramientas.ts`). El modelo decide *qué* hacer; el código decide *qué está permitido*.
-- **Humano en el bucle**: `registrar_solicitud` pide confirmación en la terminal antes de escribir nada.
-- **Sin inventar**: el prompt de sistema obliga a usar solo los requisitos y plazos de `data/tramites.json`.
-- **Fallbacks**: si el modelo declina la petición, la API la reintenta en otro modelo (`fallbacks: "default"`).
+- **Las herramientas** son funciones de TypeScript con un esquema Zod. El modelo decide *qué* hacer; el código decide *qué está permitido*.
+- **Dos capas de control:**
+  - En el prompt: no inventar requisitos ni plazos, y no dar datos de un mayor de edad a otra persona.
+  - En el código: alumno y trámite tienen que existir, el estado tiene que cuadrar con los documentos, no se duplica nada y registrar exige confirmación humana. Si el modelo se equivoca, recibe el error y lo corrige.
+- **En directo:** con `thinking.display: "updates"`, el modelo deja notas breves entre herramientas, y la terminal muestra cada paso, lo que devuelve, el tiempo y el coste.
+- **Fallbacks:** si el modelo declina una petición, la API la reintenta en otro modelo (`fallbacks: "default"`).
 
-Los datos son ficticios (`data/`); los resultados se escriben en `salida/`.
+## Estructura
+
+```
+src/agente.ts        el agente: prompt, herramientas y bucle; no sabe nada de la terminal
+src/herramientas.ts  las cinco herramientas y sus reglas
+src/cli.ts           línea de comandos: un correo o una carpeta, y un resumen al final
+test/                tests de las herramientas (sin llamar a la API)
+data/                alumnos y trámites ficticios
+bandeja/             correos de ejemplo
+salida/              solicitudes, derivaciones y borradores que genera el agente
+```
 
 ## Ponerlo en marcha
 
@@ -40,10 +56,19 @@ ant auth login   # o define ANTHROPIC_API_KEY
 ```
 
 ```bash
-npm run agente -- bandeja/01-titulo.txt
+npm run agente                              # toda la bandeja
 ```
 
-Añade `--auto` para aprobar sin preguntar. `npm run limpiar` borra los resultados.
+```bash
+npm run agente -- bandeja/01-titulo.txt     # un solo correo
+```
+
+| Comando | Qué hace |
+|---|---|
+| `npm run agente -- … --auto` | Aprueba los registros sin preguntar |
+| `npm test` | Tests de las herramientas |
+| `npm run comprobar` | Comprobación de tipos |
+| `npm run limpiar` | Borra lo que hay en `salida/` |
 
 ## Los tres correos de la demo
 
@@ -55,8 +80,12 @@ Añade `--auto` para aprobar sin preguntar. `npm run limpiar` borra los resultad
 
 ## Guion de 5 minutos
 
-1. **El problema (30 s).** Secretaría recibe cientos de correos con el mismo patrón: quién eres, qué pides, qué te falta. Es trabajo con reglas claras pero con texto libre.
-2. **Correo 1 en directo (90 s).** Se ve cómo encadena herramientas, detecta el documento que falta y **me pide permiso** antes de registrar.
-3. **Correo 3 (60 s).** El caso que importa a un cliente: el agente se niega a dar datos de un mayor de edad y lo deriva. Las reglas están en el prompt, y la acción delicada pasa por una persona.
-4. **El código (90 s).** `src/herramientas.ts`: cinco funciones con esquema. `src/agente.ts`: el runner y unas 20 líneas para mostrar los pasos. Coste por correo al final de la ejecución.
-5. **Siguiente paso (30 s).** Conectarlo al correo real (IMAP o Gmail) y a la base de datos de la app de trámites, o pasarlo a Managed Agents para que lo aloje Anthropic.
+1. **El problema (30 s).** Cientos de correos con reglas claras pero escritos en texto libre.
+2. **Correo 1 en directo (90 s).** Se ve cómo encadena herramientas, detecta el documento que falta y **pide permiso** antes de registrar.
+3. **Correo 3 (60 s).** El agente se niega a dar datos de un mayor de edad y lo deriva. Es el caso que más le importa a un cliente.
+4. **El código (90 s).** Las reglas en `src/herramientas.ts`, el bucle en `src/agente.ts`, los tests en verde y el coste por correo.
+5. **Siguiente paso (30 s).** Conectarlo al buzón real (IMAP o Gmail) y a la base de datos de la aplicación de trámites, o pasarlo a Managed Agents para que lo aloje Anthropic.
+
+## Licencia
+
+MIT
