@@ -4,8 +4,9 @@
   "description": "Agente de secretaría de FP hecho con la API de Claude (tool runner)",
   "scripts": {
     "agente": "tsx src/cli.ts",
+    "test": "tsx --test test/*.test.ts",
     "comprobar": "tsc",
-    "limpiar": "rm -rf salida/*.json"
+    "limpiar": "rm -f salida/*.json"
   },
   "author": "",
   "license": "MIT",
@@ -18,5 +19,8 @@
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   },
-  "type": "module"
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
 }

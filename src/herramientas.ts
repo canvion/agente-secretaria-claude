@@ -14,6 +14,9 @@ const leerJson = (fichero: string) =>
 const alumnos: Array<Record<string, string>> = leerJson("alumnos.json");
 const tramites: Record<string, Record<string, unknown>> = leerJson("tramites.json");
 
+// Dónde se escriben solicitudes, derivaciones y borradores (los tests usan una carpeta temporal).
+const dirSalida = () => process.env.SALIDA_DIR ?? path.join(raiz, "salida");
+
 const gris = (t: string) => `\x1b[90m${t}\x1b[0m`;
 const amarillo = (t: string) => `\x1b[33m${t}\x1b[0m`;
 
@@ -31,12 +34,12 @@ async function pedirAprobacion(resumen: string, autoAprobar: boolean): Promise<b
 }
 
 function leerSalida(fichero: string): Array<Record<string, unknown>> {
-  const ruta = path.join(raiz, "salida", fichero);
+  const ruta = path.join(dirSalida(), fichero);
   return fs.existsSync(ruta) ? JSON.parse(fs.readFileSync(ruta, "utf8")) : [];
 }
 
 function guardarEn(fichero: string, registro: object) {
-  const ruta = path.join(raiz, "salida", fichero);
+  const ruta = path.join(dirSalida(), fichero);
   const lista = leerSalida(fichero);
   lista.push({ ...registro, creado: new Date().toISOString() });
   fs.mkdirSync(path.dirname(ruta), { recursive: true });
