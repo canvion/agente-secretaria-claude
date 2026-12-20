@@ -24,7 +24,9 @@ Reglas:
 - Al final, escribe un resumen de dos o tres líneas para secretaría con lo que has hecho.`;
 
 export type Paso =
+  | { tipo: "nota"; texto: string } // nota breve del modelo sobre lo que va haciendo
   | { tipo: "herramienta"; nombre: string; entrada: unknown }
+  | { tipo: "resultado"; nombre: string; texto: string; error: boolean }
   | { tipo: "texto"; texto: string };
 
 export interface Resultado {
@@ -41,16 +43,36 @@ export async function tramitarCorreo(
   opciones: { autoAprobar: boolean; alPaso?: (paso: Paso) => void },
 ): Promise<Resultado> {
   const acciones: string[] = [];
+  // Envolvemos cada herramienta para avisar también de lo que devuelve.
+  const herramientas = crearHerramientas({ autoAprobar: opciones.autoAprobar, acciones }).map(
+    (herramienta) => ({
+      ...herramienta,
+      run: async (entrada: never) => {
+        try {
+          const texto = String(await herramienta.run(entrada));
+          opciones.alPaso?.({ tipo: "resultado", nombre: herramienta.name, texto, error: false });
+          return texto;
+        } catch (e) {
+          const texto = e instanceof Error ? e.message : String(e);
+          opciones.alPaso?.({ tipo: "resultado", nombre: herramienta.name, texto, error: true });
+          throw e;
+        }
+      },
+    }),
+  );
   const runner = client.beta.messages.toolRunner({
     model: MODELO,
     max_tokens: 16000,
     max_iterations: 12,
     output_config: { effort: "medium" },
-    // Si el modelo declina la petición, la API la reintenta en otro modelo dentro de la misma llamada.
-    betas: ["server-side-fallback-2026-07-01"],
+    // "updates": el razonamiento queda oculto, pero entre herramienta y herramienta
+    // el modelo deja notas breves de lo que está haciendo. Útil para ver el agente en directo.
+    thinking: { type: "adaptive", display: "updates" },
+    // fallbacks: si el modelo declina la petición, la API la reintenta en otro modelo.
+    betas: ["server-side-fallback-2026-07-01", "thinking-display-updates-2026-08-18"],
     fallbacks: "default",
     system: SYSTEM,
-    tools: crearHerramientas({ autoAprobar: opciones.autoAprobar, acciones }),
+    tools: herramientas,
     messages: [{ role: "user", content: `Correo recibido:\n\n${correo}` }],
   });
 
@@ -64,7 +86,9 @@ export async function tramitarCorreo(
     tokensSalida += mensaje.usage.output_tokens;
     motivoFin = mensaje.stop_reason;
     for (const bloque of mensaje.content) {
-      if (bloque.type === "tool_use") {
+      if (bloque.type === "thinking" && bloque.thinking.trim()) {
+        opciones.alPaso?.({ tipo: "nota", texto: bloque.thinking.trim() });
+      } else if (bloque.type === "tool_use") {
         opciones.alPaso?.({ tipo: "herramienta", nombre: bloque.name, entrada: bloque.input });
       } else if (bloque.type === "text" && bloque.text.trim()) {
         opciones.alPaso?.({ tipo: "texto", texto: bloque.text });
