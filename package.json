@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Agente de secretaría de FP hecho con la API de Claude (tool runner)",
   "scripts": {
-    "agente": "tsx src/agente.ts",
+    "agente": "tsx src/cli.ts",
     "comprobar": "tsc",
     "limpiar": "rm -rf salida/*.json"
   },

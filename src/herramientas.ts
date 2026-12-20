@@ -39,7 +39,14 @@ function guardarEn(fichero: string, registro: object) {
   return lista.length;
 }
 
-export function crearHerramientas({ autoAprobar }: { autoAprobar: boolean }) {
+export interface Contexto {
+  /** Si es true, las acciones que requieren aprobación se aprueban sin preguntar. */
+  autoAprobar: boolean;
+  /** Lo que el agente ha hecho de verdad en este correo, para el resumen final. */
+  acciones: string[];
+}
+
+export function crearHerramientas({ autoAprobar, acciones }: Contexto) {
   const buscarAlumno = betaZodTool({
     name: "buscar_alumno",
     description:
@@ -99,9 +106,13 @@ export function crearHerramientas({ autoAprobar }: { autoAprobar: boolean }) {
         `Registrar '${solicitud.tramite}' para ${solicitud.alumno_id} (${solicitud.estado})`,
         autoAprobar,
       );
-      if (!ok) return "Secretaría ha rechazado registrar la solicitud. No la registres; explícalo en la respuesta.";
-      const n = guardarEn("solicitudes.json", solicitud);
-      return `Solicitud registrada con número SOL-${String(n).padStart(4, "0")}.`;
+      if (!ok) {
+        acciones.push("registro rechazado por secretaría");
+        return "Secretaría ha rechazado registrar la solicitud. No la registres; explícalo en la respuesta.";
+      }
+      const numero = `SOL-${String(guardarEn("solicitudes.json", solicitud)).padStart(4, "0")}`;
+      acciones.push(`${numero} registrada (${solicitud.estado})`);
+      return `Solicitud registrada con número ${numero}.`;
     },
   });
 
@@ -116,6 +127,7 @@ export function crearHerramientas({ autoAprobar }: { autoAprobar: boolean }) {
     }),
     run: async (caso) => {
       guardarEn("derivaciones.json", caso);
+      acciones.push(`derivado a ${caso.destinatario}`);
       return `Caso derivado a ${caso.destinatario}.`;
     },
   });
@@ -132,6 +144,7 @@ export function crearHerramientas({ autoAprobar }: { autoAprobar: boolean }) {
     }),
     run: async (borrador) => {
       guardarEn("borradores.json", borrador);
+      acciones.push("borrador de respuesta");
       return "Borrador guardado para revisión.";
     },
   });

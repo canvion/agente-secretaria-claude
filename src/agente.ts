@@ -1,10 +1,11 @@
-// Agente de secretaría: lee un correo de la bandeja, decide qué trámite es y lo prepara.
-// Uso: npm run agente -- bandeja/01-titulo.txt [--auto]
+// El agente: recibe el texto de un correo y lo tramita con Claude y las herramientas de secretaría.
+// No sabe nada de la terminal: avisa de cada paso con `alPaso` y devuelve un resultado.
 import Anthropic from "@anthropic-ai/sdk";
-import fs from "node:fs";
 import { crearHerramientas } from "./herramientas.js";
 
-const MODELO = "claude-opus-5-5";
+export const MODELO = "claude-opus-5-5";
+const PRECIO_ENTRADA = 4; // $ por millón de tokens (claude-opus-5-5)
+const PRECIO_SALIDA = 20;
 
 const SYSTEM = `Eres el asistente de la secretaría de un centro de Formación Profesional (CIFP Demo).
 Recibes correos de alumnado y familias. Para cada correo:
@@ -22,62 +23,55 @@ Reglas:
   explica la situación y, si hay dudas, deriva a una persona.
 - Al final, escribe un resumen de dos o tres líneas para secretaría con lo que has hecho.`;
 
-const [fichero, ...flags] = process.argv.slice(2);
-if (!fichero) {
-  console.error("Uso: npm run agente -- bandeja/<correo>.txt [--auto]");
-  process.exit(1);
+export type Paso =
+  | { tipo: "herramienta"; nombre: string; entrada: unknown }
+  | { tipo: "texto"; texto: string };
+
+export interface Resultado {
+  acciones: string[];
+  tokensEntrada: number;
+  tokensSalida: number;
+  coste: number;
+  motivoFin: string | null;
 }
-const correo = fs.readFileSync(fichero, "utf8");
-const autoAprobar = flags.includes("--auto");
 
-const azul = (t: string) => `\x1b[36m${t}\x1b[0m`;
-const gris = (t: string) => `\x1b[90m${t}\x1b[0m`;
-const negrita = (t: string) => `\x1b[1m${t}\x1b[0m`;
+export async function tramitarCorreo(
+  client: Anthropic,
+  correo: string,
+  opciones: { autoAprobar: boolean; alPaso?: (paso: Paso) => void },
+): Promise<Resultado> {
+  const acciones: string[] = [];
+  const runner = client.beta.messages.toolRunner({
+    model: MODELO,
+    max_tokens: 16000,
+    max_iterations: 12,
+    output_config: { effort: "medium" },
+    // Si el modelo declina la petición, la API la reintenta en otro modelo dentro de la misma llamada.
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    system: SYSTEM,
+    tools: crearHerramientas({ autoAprobar: opciones.autoAprobar, acciones }),
+    messages: [{ role: "user", content: `Correo recibido:\n\n${correo}` }],
+  });
 
-console.log(negrita(`\n📨 ${fichero}\n`) + gris(correo));
+  let tokensEntrada = 0;
+  let tokensSalida = 0;
+  let motivoFin: string | null = null;
 
-const client = new Anthropic();
-const runner = client.beta.messages.toolRunner({
-  model: MODELO,
-  max_tokens: 16000,
-  max_iterations: 12,
-  output_config: { effort: "medium" },
-  // Si el modelo declina la petición, la API la reintenta en otro modelo dentro de la misma llamada.
-  betas: ["server-side-fallback-2026-07-01"],
-  fallbacks: "default",
-  system: SYSTEM,
-  tools: crearHerramientas({ autoAprobar }),
-  messages: [{ role: "user", content: `Correo recibido:\n\n${correo}` }],
-});
-
-let tokensEntrada = 0;
-let tokensSalida = 0;
-let ultimo: Anthropic.Beta.Messages.BetaMessage | undefined;
-
-// El runner ejecuta el bucle: llama al modelo, ejecuta las herramientas que pide y repite.
-// Aquí solo mostramos cada paso.
-try {
+  // El runner lleva el bucle: llama al modelo, ejecuta las herramientas que pide y repite.
   for await (const mensaje of runner) {
-    ultimo = mensaje;
     tokensEntrada += mensaje.usage.input_tokens;
     tokensSalida += mensaje.usage.output_tokens;
+    motivoFin = mensaje.stop_reason;
     for (const bloque of mensaje.content) {
       if (bloque.type === "tool_use") {
-        console.log(azul(`\n🔧 ${bloque.name}`) + gris(` ${JSON.stringify(bloque.input)}`));
+        opciones.alPaso?.({ tipo: "herramienta", nombre: bloque.name, entrada: bloque.input });
       } else if (bloque.type === "text" && bloque.text.trim()) {
-        console.log(`\n${bloque.text}`);
+        opciones.alPaso?.({ tipo: "texto", texto: bloque.text });
       }
     }
   }
-} catch (e) {
-  if (!(e instanceof Anthropic.CredentialsError)) throw e;
-  console.error("\nNo hay credenciales: ejecuta `ant auth login` o define ANTHROPIC_API_KEY.\n");
-  process.exit(1);
-}
 
-if (ultimo?.stop_reason === "refusal") console.log("\n⚠️  El modelo ha declinado la petición.");
-const coste = (tokensEntrada * 4 + tokensSalida * 20) / 1_000_000;
-console.log(
-  gris(`\n— ${tokensEntrada} tokens de entrada, ${tokensSalida} de salida (≈ ${coste.toFixed(3)} $)`),
-);
-console.log(gris("— Resultados en salida/: solicitudes.json, derivaciones.json, borradores.json\n"));
+  const coste = (tokensEntrada * PRECIO_ENTRADA + tokensSalida * PRECIO_SALIDA) / 1_000_000;
+  return { acciones, tokensEntrada, tokensSalida, coste, motivoFin };
+}
