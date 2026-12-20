@@ -1,0 +1,38 @@
+{
+  "titulo": {
+    "nombre": "Solicitud de expedición del título de FP",
+    "requisitos": "Haber superado todos los módulos del ciclo.",
+    "documentos": [
+      "DNI o NIE",
+      "Justificante de pago de la tasa (modelo 046)",
+      "Si pide exención o reducción: título de familia numerosa vigente"
+    ],
+    "plazo": "Todo el año",
+    "tasa": "57,40 € (exenta para familia numerosa especial; 50 % para general)"
+  },
+  "convalidacion": {
+    "nombre": "Convalidación de módulos profesionales",
+    "requisitos": "Estar matriculado en el módulo que se quiere convalidar.",
+    "documentos": [
+      "Impreso de solicitud firmado",
+      "Certificación académica de los estudios cursados",
+      "Programas de las asignaturas (solo estudios universitarios)"
+    ],
+    "plazo": "Del 1 al 31 de octubre (curso 2026-2027). Fuera de plazo solo si la matrícula fue posterior al 31 de octubre.",
+    "tasa": "Sin tasa"
+  },
+  "certificado_academico": {
+    "nombre": "Certificado académico personal",
+    "requisitos": "Ser o haber sido alumno del centro.",
+    "documentos": ["DNI o NIE"],
+    "plazo": "Todo el año (se entrega en 10 días hábiles)",
+    "tasa": "Sin tasa"
+  },
+  "renuncia_convocatoria": {
+    "nombre": "Renuncia a la convocatoria de uno o más módulos",
+    "requisitos": "Motivo justificado: enfermedad, trabajo, cuidado de familiares u otro análogo.",
+    "documentos": ["Impreso de solicitud", "Documento que justifique el motivo"],
+    "plazo": "Hasta dos meses antes de la evaluación final del módulo",
+    "tasa": "Sin tasa"
+  }
+}

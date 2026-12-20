@@ -1,0 +1,30 @@
+[
+  {
+    "id": "A-1042",
+    "nombre": "Laura Martí Serra",
+    "dni": "43123456P",
+    "email": "laura.marti@example.com",
+    "fecha_nacimiento": "2003-05-14",
+    "ciclo": "CFGS Desarrollo de Aplicaciones Web",
+    "situacion": "Titulada en junio de 2026 (todos los módulos superados)"
+  },
+  {
+    "id": "A-1187",
+    "nombre": "Marc Ferrer Pons",
+    "dni": "41987654K",
+    "email": "marc.ferrer@example.com",
+    "fecha_nacimiento": "2006-11-02",
+    "ciclo": "CFGM Sistemas Microinformáticos y Redes",
+    "situacion": "Matriculado en 2.º curso 2026-2027"
+  },
+  {
+    "id": "A-1203",
+    "nombre": "Pau Vidal Riera",
+    "dni": "45666777Z",
+    "email": "pau.vidal@example.com",
+    "fecha_nacimiento": "2007-03-21",
+    "ciclo": "CFGS Administración de Sistemas Informáticos en Red",
+    "situacion": "Matriculado en 1.er curso 2026-2027",
+    "contacto_familiar": "jordi.vidal@example.com (padre)"
+  }
+]

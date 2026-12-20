@@ -1,0 +1,22 @@
+{
+  "name": "agente-secretaria",
+  "version": "0.1.0",
+  "description": "Agente de secretaría de FP hecho con la API de Claude (tool runner)",
+  "scripts": {
+    "agente": "tsx src/agente.ts",
+    "comprobar": "tsc",
+    "limpiar": "rm -rf salida/*.json"
+  },
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  },
+  "type": "module"
+}
