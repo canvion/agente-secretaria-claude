@@ -30,9 +30,14 @@ async function pedirAprobacion(resumen: string, autoAprobar: boolean): Promise<b
   return respuesta.trim().toLowerCase().startsWith("s");
 }
 
+function leerSalida(fichero: string): Array<Record<string, unknown>> {
+  const ruta = path.join(raiz, "salida", fichero);
+  return fs.existsSync(ruta) ? JSON.parse(fs.readFileSync(ruta, "utf8")) : [];
+}
+
 function guardarEn(fichero: string, registro: object) {
   const ruta = path.join(raiz, "salida", fichero);
-  const lista = fs.existsSync(ruta) ? JSON.parse(fs.readFileSync(ruta, "utf8")) : [];
+  const lista = leerSalida(fichero);
   lista.push({ ...registro, creado: new Date().toISOString() });
   fs.mkdirSync(path.dirname(ruta), { recursive: true });
   fs.writeFileSync(ruta, JSON.stringify(lista, null, 2));
@@ -102,6 +107,29 @@ export function crearHerramientas({ autoAprobar, acciones }: Contexto) {
       nota_interna: z.string().describe("Una o dos frases para el expediente"),
     }),
     run: async (solicitud) => {
+      // Lo que no depende del criterio del modelo se comprueba aquí, en código.
+      // Un error vuelve al modelo como resultado de la herramienta y puede corregirse.
+      if (!alumnos.some((a) => a.id === solicitud.alumno_id)) {
+        throw new Error(`No existe el alumno '${solicitud.alumno_id}'. Búscalo con buscar_alumno.`);
+      }
+      if (!tramites[solicitud.tramite]) {
+        throw new Error(`No existe el trámite '${solicitud.tramite}'. Consulta el catálogo.`);
+      }
+      const faltan = solicitud.documentos_que_faltan.length > 0;
+      if (faltan !== (solicitud.estado === "pendiente_documentacion")) {
+        throw new Error(
+          "El estado no cuadra: 'pendiente_documentacion' si y solo si falta algún documento.",
+        );
+      }
+      const previa = leerSalida("solicitudes.json").findIndex(
+        (s) => s.alumno_id === solicitud.alumno_id && s.tramite === solicitud.tramite,
+      );
+      if (previa >= 0) {
+        const numero = `SOL-${String(previa + 1).padStart(4, "0")}`;
+        acciones.push(`ya existía ${numero}`);
+        return `Ya hay una solicitud de este trámite para este alumno (${numero}). No se ha duplicado.`;
+      }
+
       const ok = await pedirAprobacion(
         `Registrar '${solicitud.tramite}' para ${solicitud.alumno_id} (${solicitud.estado})`,
         autoAprobar,
